@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# System and editor files
+.DS_Store
+.vscode/
+
+# Development backups
+*.before-*
+*.bak
+backup*/
+public-before-live/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Private recordings
+*.wav
+*.mp3
+*.mp4
+*.m4a
+*.webm
+*.ogg
+recordings/
+
+# Hold corpus until redistribution is verified
+public/corpus/
+
+# Build and cache
+dist/
+.cache/

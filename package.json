@@ -1,0 +1,19 @@
+{
+  "name": "language-trajectory",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Bilingual conversation Language Trajectory: trajectory per conversation and a similarity map of all conversations",
+  "scripts": {
+    "start": "node server.js",
+    "check": "node test/check.mjs",
+    "test": "node test/check.mjs && node test/pipeline.mjs && node test/embed.mjs",
+    "build-map": "node scripts/build-corpus-embedding.mjs"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

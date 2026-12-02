@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Language Trajectory</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500&family=Hanken+Grotesk:wght@400;500&display=swap">
+  <link rel="stylesheet" href="/css/style.css">
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }
+  </script>
+</head>
+<body class="paper" data-route="trajectory">
+  <nav id="nav" class="nav" aria-label="Main">
+    <a class="brand" href="#trajectory">Language Trajectory</a>
+    <span class="navlinks">
+      <a href="#trajectory" data-route="trajectory">Trajectory</a>
+      <a href="#library" data-route="library">Library</a>
+      <a href="#space" data-route="space">Space</a>
+    </span>
+  </nav>
+  <main id="pages">
+    <section class="page" id="page-library" hidden></section>
+    <section class="page" id="page-collect" hidden></section>
+    <section class="page" id="page-mapping" hidden></section>
+    <section class="page" id="page-space" hidden></section>
+  </main>
+  <section class="page sheet" id="sheet" hidden></section>
+  <button id="sheetX" class="link sheet-x" hidden>Close</button>
+  <button id="recBtn" class="rec tview" type="button" aria-expanded="false"><i aria-hidden="true"></i><span>Record</span></button>
+  <button id="addBtn" class="rec add tview" type="button" aria-label="Upload an audio file or a transcript" aria-expanded="false" title="Upload audio or transcript">+</button>
+  <div id="addPop" class="recpop" hidden>
+    <label class="check"><input id="ap-consent" type="checkbox"><span>Both speakers agreed to be recorded, and to the conversation being analysed and shown in an exhibition.</span></label>
+    <label class="langpick">Other language <select id="ap-lang" class="sel"></select></label>
+    <label class="langpick">Title <input id="ap-title" class="sel titlein" type="text" maxlength="80" placeholder="Optional"></label>
+    <label class="langpick">Topic <select id="ap-topic" class="sel"></select></label>
+    <div class="addlist">
+      <label class="link">Upload audio file<input id="ap-audio" type="file" accept="audio/*,video/*" hidden></label>
+      <label class="link">Upload transcript file<input id="ap-text" type="file" accept=".txt,.srt,.vtt,.csv,.json,text/*" hidden></label>
+      <button class="link" id="ap-paste" type="button">Paste a transcript</button>
+    </div>
+    <p class="hint" id="ap-msg"></p>
+  </div>
+  <div id="recPop" class="recpop tview" hidden>
+
+  <label class="check">
+    <input id="rp-consent" type="checkbox">
+    <span>All participants agreed to be recorded,
+    and to the conversation being analysed
+    and shown in an exhibition.</span>
+  </label>
+
+  <label class="langpick">
+    Title
+    <input id="rp-title" class="sel titlein"
+           type="text" maxlength="80"
+           placeholder="Optional">
+  </label>
+
+  <label class="langpick">
+    Topic
+    <input id="rp-topic" class="sel titlein"
+           type="text" maxlength="80"
+           placeholder="Optional">
+  </label>
+
+  <p class="langpick">English +</p>
+
+  <div class="record-config">
+
+      <select id="liveLanguage"
+        aria-label="Secondary language"
+        style="font:inherit;color:inherit;background:transparent;
+        border:1px solid #9996;padding:4px 8px;">
+        <option value="zh">Mandarin</option>
+        <option value="ja">Japanese</option>
+        <option value="ko">Korean</option>
+        <option value="es">Spanish</option>
+        <option value="ar">Arabic</option>
+      </select>
+      <select id="liveInput"
+        aria-label="Microphone input"
+        style="font:inherit;color:inherit;background:transparent;
+        border:1px solid #9996;padding:4px 8px;">
+        <option value="default">Default Microphone</option>
+        <option value="external">External Microphone</option>
+        <option value="dual">Dual Microphones</option>
+      </select>
+
+      <label id="liveDeviceALabel" hidden>Speaker A</label>
+    <select id="liveDevice" hidden
+        aria-label="External microphone"
+        style="font:inherit;color:inherit;background:transparent;
+        border:1px solid #9996;padding:4px 8px;">
+      </select>
+    <label id="liveDeviceBLabel" hidden>Speaker B</label>
+    <select id="liveDeviceB" hidden
+      aria-label="Speaker B microphone"
+      style="font:inherit;color:inherit;background:transparent;
+      border:1px solid #9996;padding:4px 8px;">
+    </select>
+
+      <button id="liveStart" class="link">Start recording</button>
+      
+  </div>
+
+  <p class="hint" id="rp-msg"
+     aria-live="polite"></p>
+</div>
+
+  <div id="demoLabel" class="demolabel">Example conversation</div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <main id="stage" class="tview">
+    <div id="view3d"></div>
+    <div id="view2d"><canvas id="canvas2d"></canvas></div>
+  </main>
+
+  <header class="title tview">
+    <p class="kicker" id="kicker">Conversation</p>
+    <h1 id="convTitle">&nbsp;</h1>
+    <p id="state" class="state" data-state="processing" aria-live="polite">Building trajectory…</p>
+  </header>
+
+  <aside class="legend tview" id="legend" aria-label="Key and statistics">
+    <button id="keyTab" class="keytab" type="button" aria-expanded="false" aria-controls="keyBody">Info<i aria-hidden="true"></i></button>
+    <div id="keyBody" class="keybody">
+    <p id="stats" class="stats"></p>
+    <p><span class="dot filled"></span> <span data-secondary-name>Mandarin</span> (<span data-secondary-code>CN</span>) word · filled</p>
+    <p><span class="dot ring"></span> English (EN) word · ring</p>
+    <p class="muted">Colour = language position<br>English <span class="hue"></span> <span data-secondary-name>Mandarin</span></p>
+    <p class="muted">Height follows the same scale: top <span data-secondary-name>Mandarin</span>, bottom English<br>Two threads: A at the back, B in front<br>Orange line = repeated across languages · green = following</p>
+    </div>
+  </aside>
+
+  <aside id="jump" class="jump tview" aria-label="Moments" hidden>
+    <div class="jump-head"><span>Moments</span><span id="jumpCount" class="muted-s"></span></div>
+    <div class="jump-filters" id="jumpFilters">
+      <button class="link on" data-ev="all">All</button><button class="link" data-ev="switch">Switch</button><button class="link" data-ev="repeat">Repeat</button><button class="link" data-ev="follow">Follow</button><button class="link" data-ev="pause">Pause</button>
+    </div>
+    <ol id="jumpList" class="jump-list"></ol>
+  </aside>
+
+  <aside id="xscript" class="xscript tview" aria-label="Transcript" hidden></aside>
+
+  <div id="ring" class="tview"></div>
+  <div id="tip" class="tview" role="tooltip"></div>
+
+  <div id="ctlband" class="ctlband tview" aria-hidden="true"></div>
+
+  <footer class="controls tview">
+    <section id="chartWrap" class="chart" aria-label="Chinese share over time">
+      <p class="chart-cap">Share of <span data-secondary-name>Mandarin</span> words, per speaker, over time</p>
+      <canvas id="chart"></canvas>
+    </section>
+    <div class="row timeline">
+      <button id="play" class="link" aria-label="Play">Replay</button>
+      <input id="slider" type="range" min="0" max="1000" value="0" aria-label="Time">
+      <span id="clock" class="mono">0:00</span>
+<button id="audioToggle" class="link"
+        type="button" disabled
+        aria-label="No audio available">
+  No audio
+</button>
+    </div>
+    <div class="row" id="liveControls"
+         style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:8px 0">
+      <button id="liveStop" class="link" disabled>Stop &amp; save</button>
+      <span id="liveSpeakers" hidden class="muted-s">
+        Automatic A/B · Dual-channel
+        <span id="channelALabel">L</span>
+        <meter id="channelA" min="0" max="1" value="0"
+          style="width:40px"></meter>
+        <span id="channelBLabel">R</span>
+        <meter id="channelB" min="0" max="1" value="0"
+          style="width:40px"></meter>
+      </span>
+      <span id="liveClock" class="mono">0:00</span>
+      <span id="liveStatus" class="muted-s" aria-live="polite"></span>
+    </div>
+    <div class="row buttons">
+      
+      <span id="ctlBody" class="ctlbody" hidden>
+      <span class="group"><button class="link on" data-view="3d">3D</button><i>·</i><button class="link" data-view="2d">2D</button></span>
+      <span class="group" id="modes" hidden><button class="link on" data-mode="side">Side</button><i>·</i><button class="link" data-mode="radial">Radial</button></span>
+      <span class="group"><button id="prevEv" class="link" aria-label="Previous moment">‹</button><button id="moments" class="link">Moments</button><button id="nextEv" class="link" aria-label="Next moment">›</button>
+      <button id="xsBtn" class="link" type="button" aria-expanded="false">Transcript</button></span>
+      <button id="toggleChart" class="link on">Chart</button>
+      <button id="reset" class="link">Reset view</button>
+      <button id="export" class="link">Export PNG</button>
+      </span>
+      <button id="ctlTab" class="link" type="button" aria-expanded="false" aria-controls="ctlBody">Options <i aria-hidden="true">+</i></button>
+      <button id="fullscreenToggle" class="link"
+        type="button">
+  Full screen
+</button>
+    </div>
+  </footer>
+
+  <script type="module" src="/js/main.js"></script>
+
+</body>
+</html>
