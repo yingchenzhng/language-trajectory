@@ -1135,3 +1135,56 @@ body[data-route="trajectory"] .controls {
     color: var(--mute) !important;
 }
 
+
+/* Space — expandable speaker information */
+
+.sp-people {
+  margin: 10px 0 18px;
+}
+
+.sp-person {
+  font-size: 12px;
+  color: var(--mute);
+  margin: 4px 0;
+}
+
+.sp-person summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  list-style: none;
+  padding: 5px 0;
+}
+
+.sp-person summary::-webkit-details-marker {
+  display: none;
+}
+
+.sp-person summary::after {
+  content: '+';
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.sp-person[open] summary::after {
+  content: '−';
+}
+
+.sp-person-info {
+  padding: 8px 0 10px 12px;
+  border-left: 1px solid var(--hair);
+}
+
+.sp-person-info > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.sp-person-info > div > span:last-child {
+  color: var(--ink);
+  text-align: right;
+}

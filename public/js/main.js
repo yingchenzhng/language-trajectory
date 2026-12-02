@@ -18,6 +18,7 @@ import { esc } from './ui.js';
 
 const $ = (s) => document.querySelector(s);
 const stateEl = $('#state');
+const visibleSpeakers = new Set(['A', 'B']);
 const setState = (s, msg) => {
   stateEl.dataset.state = s;
   stateEl.textContent = { processing: 'Building trajectory…', done: 'Ready', error: msg || 'Something went wrong' }[s];
@@ -295,7 +296,40 @@ $('#slider').addEventListener('input', e => {
 });
 
 // ---------- view / theme ----------
+function applySpeakerVisibility() {
+  const speakers = [...visibleSpeakers];
+
+  r3d?.setSpeakers?.(speakers);
+  r2d?.setSpeakers?.(speakers);
+  chart?.setSpeakers?.(speakers);
+
+  document.querySelectorAll('[data-speaker]').forEach(b => {
+    const on = visibleSpeakers.has(b.dataset.speaker);
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+}
+
+document.querySelectorAll('[data-speaker]').forEach(b => {
+  b.addEventListener('click', () => {
+    const spk = b.dataset.speaker;
+
+    if (visibleSpeakers.has(spk)) visibleSpeakers.delete(spk);
+    else visibleSpeakers.add(spk);
+
+    if (focused && !visibleSpeakers.has(focused.tk?.spk)) {
+      clearFocus();
+    }
+
+    lastHit = null;
+    hideTip();
+    applySpeakerVisibility();
+    buildMoments();
+  });
+});
+
 function applyView() {
+  applySpeakerVisibility();
   if (!r2d) return;
   if (view === '3d' && !r3d) view = '2d';
 
@@ -441,7 +475,7 @@ $('#export').addEventListener('click', () => {
 // ---------- moments: jump to a switch, repetition, follow or long pause ----------
 const EV_LABEL = { switch: 'Switch', repeat: 'Repeat', follow: 'Follow', pause: 'Pause' };
 const evName = (e) => (e.type === 'repeat' && e.cross ? 'Repeat across languages' : EV_LABEL[e.type]);
-const visibleEvents = () => (model ? model.events.filter((e) => momentFilter === 'all' || e.type === momentFilter) : []);
+const visibleEvents = () => (model ? model.events.filter((e) => visibleSpeakers.has(e.spk) && (momentFilter === 'all' || e.type === momentFilter)) : []);
 const LIST_MAX = 400;
 
 function buildMoments() {
@@ -1046,6 +1080,10 @@ function setLanding(on) {
 }
 
 function resetTrajectoryUI() {
+  visibleSpeakers.clear();
+  visibleSpeakers.add('A');
+  visibleSpeakers.add('B');
+  applySpeakerVisibility();
   clearFocus();
   momentFilter = 'all';
   view = '3d';
@@ -1208,7 +1246,7 @@ function refreshTranscript() {
     l2name: names[model.meta.secondaryLanguage] || 'Mandarin',
 
     onPick(t) {
-      if (!t || !t.pos) return;
+      if (!t || !t.pos || !visibleSpeakers.has(t.spk)) return;
       pause();
 
       const time = Math.min(duration, t.t0 + 0.6);

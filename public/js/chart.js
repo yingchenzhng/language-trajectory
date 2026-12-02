@@ -43,6 +43,7 @@ export function createChart(canvas, model) {
 
   const ctx = canvas.getContext('2d');
   const [A, B] = model.meta.speakers;
+  let visibleSpeakers = new Set([A, B]);
   const series = model.series;
   const dur = model.duration;
   let theme = 'paper', T = 0, w = 1, h = 1, dirty = true;
@@ -81,7 +82,7 @@ export function createChart(canvas, model) {
 
     // band between the two speakers: wide = far apart in language
     const rows = series.filter((r) => r.t <= T && r.zhA != null && r.zhB != null);
-    if (rows.length > 1) {
+    if (visibleSpeakers.has(A) && visibleSpeakers.has(B) && rows.length > 1) {
       ctx.beginPath();
       rows.forEach((r, i) => (i ? ctx.lineTo(X(r.t), Y(r.zhA)) : ctx.moveTo(X(r.t), Y(r.zhA))));
       for (let i = rows.length - 1; i >= 0; i--) ctx.lineTo(X(rows[i].t), Y(rows[i].zhB));
@@ -92,6 +93,7 @@ export function createChart(canvas, model) {
 
     // speaker lines: colour follows language position, A solid, B dashed
     [[A, 'zhA', []], [B, 'zhB', [3, 3]]].forEach(([name, key, dash]) => {
+      if (!visibleSpeakers.has(name)) return;
       const pts = series.filter((r) => r.t <= T && r[key] != null);
       ctx.setLineDash(dash); ctx.lineWidth = 1.6; ctx.lineCap = 'round';
       for (let i = 1; i < pts.length; i++) {
@@ -111,6 +113,7 @@ export function createChart(canvas, model) {
 
     // switch ticks, one row per speaker under the plot
     [[A, 12], [B, 22]].forEach(([name, dy]) => {
+      if (!visibleSpeakers.has(name)) return;
       ctx.fillStyle = rgba(ink, 0.5); ctx.textAlign = 'right';
       ctx.fillText(name, L - 8, bot + dy + 2);
       ctx.strokeStyle = rgba(ink, 0.6); ctx.lineWidth = 1;
@@ -128,8 +131,14 @@ export function createChart(canvas, model) {
     ctx.strokeStyle = rgba(ink, 0.35); ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(Math.round(cx) + 0.5, top - 4); ctx.lineTo(Math.round(cx) + 0.5, bot + 28); ctx.stroke();
     const a = valAt('zhA', T), b = valAt('zhB', T);
-    if (a != null && b != null) {
-      const txt = `${A} ${Math.round(a * 100)}% ${languageCode}   ${B} ${Math.round(b * 100)}% ${languageCode}`;
+    const labels = [];
+    if (visibleSpeakers.has(A) && a != null)
+      labels.push(`${A} ${Math.round(a * 100)}% ${languageCode}`);
+    if (visibleSpeakers.has(B) && b != null)
+      labels.push(`${B} ${Math.round(b * 100)}% ${languageCode}`);
+
+    if (labels.length) {
+      const txt = labels.join('   ');
       const tw = ctx.measureText(txt).width;
       const flip = cx + tw + 14 > L + pw;
       ctx.textAlign = flip ? 'right' : 'left'; ctx.fillStyle = rgba(ink, 0.75);
@@ -151,6 +160,7 @@ export function createChart(canvas, model) {
       ctx.fillStyle = rgba(en, 1); ctx.textAlign = 'right'; ctx.fillText('EN', x0 + bw, top + 8);
       ctx.font = '500 9px "Hanken Grotesk", -apple-system, "Helvetica Neue", Arial, sans-serif';
       [[A, 0], [B, 1]].forEach(([name, k]) => {
+        if (!visibleSpeakers.has(name)) return;
         const y = top + 22 + k * 18, z = model.stats.zhShare[name] ?? 0, split = Math.round(bw * z);
         ctx.textAlign = 'right'; ctx.fillStyle = rgba(ink, 0.8); ctx.fillText(name, x0 - 10, y);
 
@@ -187,6 +197,10 @@ export function createChart(canvas, model) {
   resize();
 
   return {
+    setSpeakers(speakers) {
+      visibleSpeakers = new Set(speakers);
+      draw();
+    },
     setTime(t) { T = t; draw(); },
     setTheme(n) { theme = PALETTES[n] ? n : 'paper'; draw(); },
     resize,

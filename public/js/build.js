@@ -94,7 +94,7 @@ export function build(analysis, opts = {}) {
   const layers = opts.layers || {};
   const LAYER_OF = { plate: 'plate', pillar: 'plate', weave: 'weave', strand: 'strand', loop: 'loop', pause: 'pause', switch: 'switch', repeat: 'repeat', repeatX: 'repeat', follow: 'follow' };
   const lines = [];
-  const add = (kind, pts, t) => { if (layers[LAYER_OF[kind]] === false) return; lines.push({ kind, pts, t }); };
+  const add = (kind, pts, t, owners = []) => { if (layers[LAYER_OF[kind]] === false) return; lines.push({ kind, pts, t, owners }); };
 
   // --- positions of tokens (base = smooth path, dot = base + jitter) ---
   const base = analysis.tokens.map((t) => [X((t.t0 + t.t1) / 2), Y(t.lp), Z(t.spk, t.rate, (t.t0 + t.t1) / 2)]);
@@ -113,7 +113,7 @@ export function build(analysis, opts = {}) {
     for (let k = 0; k < n * 2 + 2; k++) {
       micro.push({
         pos: [tk.pos[0] + gauss() * 0.09, tk.pos[1] + gauss() * 0.16, tk.pos[2] + gauss() * 0.2],
-        t: tk.t0, size: 0.022,
+        t: tk.t0, size: 0.022, spk: tk.spk,
       });
     }
   });
@@ -138,8 +138,8 @@ export function build(analysis, opts = {}) {
     const y = ts.reduce((a, p) => a + p[1], 0) / ts.length;
     const zc = ts.reduce((a, p) => a + p[2], 0) / ts.length;
     const x0 = X(tr.t0), x1 = X(tr.t1), z0 = zc - 0.3, z1 = zc + 0.3;
-    add('plate', [[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [x0, y, z0]], tr.t0);
-    add('pillar', [[x0, y, zc], [x0, -hh, zc]], tr.t0);
+    add('plate', [[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [x0, y, z0]], [tr.t0, tr.t0, tr.t0, tr.t0, tr.t0], [tr.spk]);
+    add('pillar', [[x0, y, zc], [x0, -hh, zc]], tr.t0, [tr.spk]);
   });
 
   // --- trajectories: one smooth curve per uninterrupted run of words, per speaker ---
@@ -149,11 +149,11 @@ export function build(analysis, opts = {}) {
     const flush = () => {
       if (run.length >= 2) {
         const c = catmull(run.map((i) => base[i]), run.map((i) => analysis.tokens[i].t0), 3);
-        add(tr.spk === analysis.meta.speakers[0] ? 'trajA' : 'trajB', c.pts, c.ts);
+        add(tr.spk === analysis.meta.speakers[0] ? 'trajA' : 'trajB', c.pts, c.ts, [tr.spk]);
         // fine filaments around the main thread (fibrous look)
         for (let k = 0; k < strandN; k++) {
           const ph = rnd() * 6.28, fr = 0.5 + rnd() * 0.9, am = 0.05 + rnd() * 0.09;
-          add('strand', c.pts.map((p, i) => [p[0], p[1] + Math.sin(ph + i * fr) * am, p[2] + Math.cos(ph * 1.7 + i * fr * 0.8) * am * 1.6]), c.ts);
+          add('strand', c.pts.map((p, i) => [p[0], p[1] + Math.sin(ph + i * fr) * am, p[2] + Math.cos(ph * 1.7 + i * fr * 0.8) * am * 1.6]), c.ts, [tr.spk]);
         }
       }
       run = [];
@@ -175,7 +175,7 @@ export function build(analysis, opts = {}) {
     const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - lane * (0.25 + lat * 0.3), (a[2] + b[2]) / 2 + lane * (0.55 + lat * 0.25)];
     const pts = quadBezier(a, mid, b);
     const tA = Math.min(prev.t1, tr.t0), tB = Math.max(prev.t1, tr.t0);
-    add('loop', pts, pts.map((_, i) => lerp(tA, tB, i / (pts.length - 1))));
+    add('loop', pts, pts.map((_, i) => lerp(tA, tB, i / (pts.length - 1))), [prev.spk, tr.spk]);
   });
 
   // --- weave: fine cross-hatching between the two threads at each moment (width = distance between speakers) ---
@@ -189,7 +189,7 @@ export function build(analysis, opts = {}) {
     const a = lpAt(sp[0], t), b = lpAt(sp[1], t);
     if (a == null || b == null) continue;
     const g = gapAt(t), x = X(t);
-    add('weave', [[x, Y(a), laneOf(sp[0]) * (0.3 + dep * g)], [x, Y(b), laneOf(sp[1]) * (0.3 + dep * g)]], t);
+    add('weave', [[x, Y(a), laneOf(sp[0]) * (0.3 + dep * g)], [x, Y(b), laneOf(sp[1]) * (0.3 + dep * g)]], t, [...sp]);
   }
 
   // --- event links (straight lines) and pause ticks ---
@@ -198,15 +198,15 @@ export function build(analysis, opts = {}) {
       // straight line to the other speaker's most recent word: "what I was answering when I switched"
       let j = e.tokenIdx - 1;
       while (j >= 0 && analysis.tokens[j].spk === e.spk) j--;
-      if (j >= 0) add('switch', [tokens[e.tokenIdx].pos, tokens[j].pos], e.t);
+      if (j >= 0) add('switch', [tokens[e.tokenIdx].pos, tokens[j].pos], e.t, [tokens[e.tokenIdx].spk, tokens[j].spk]);
     } else if (e.type === 'repeat') {
-      add(e.crossLang ? 'repeatX' : 'repeat', [tokens[e.tokenIdx].pos, tokens[e.ofIdx].pos], e.t);
+      add(e.crossLang ? 'repeatX' : 'repeat', [tokens[e.tokenIdx].pos, tokens[e.ofIdx].pos], e.t, [tokens[e.tokenIdx].spk, tokens[e.ofIdx].spk]);
     } else if (e.type === 'follow') {
-      add('follow', [tokens[e.tokenIdx].pos, tokens[e.leaderIdx].pos], e.t);
+      add('follow', [tokens[e.tokenIdx].pos, tokens[e.leaderIdx].pos], e.t, [tokens[e.tokenIdx].spk, tokens[e.leaderIdx].spk]);
     } else if (e.type === 'pause') {
       const p = base[e.prevIdx];
       const h = 0.07 + Math.min(e.dur, 2) * 0.09;
-      add('pause', [[p[0], p[1] - h, p[2]], [p[0], p[1] + h, p[2]]], e.t + e.dur);
+      add('pause', [[p[0], p[1] - h, p[2]], [p[0], p[1] + h, p[2]]], e.t + e.dur, [tokens[e.prevIdx].spk]);
     }
   }
 

@@ -102,6 +102,17 @@ export function createRenderer3D(container, model) {
   const boxMeshes = [];
   let currentTheme = 'paper';
   let frameOn = true;
+  let visibleSpeakers = new Set(['A', 'B']);
+
+  function updateSpeakerMeshes() {
+    for (const mesh of geometryGroup.children) {
+      const owners = mesh.userData.owners || [];
+      mesh.visible =
+        owners.every(s => visibleSpeakers.has(s)) &&
+        (!boxMeshes.includes(mesh) || frameOn);
+    }
+    needs = true;
+  }
 
   function clearGeometry() {
     for (const child of [...geometryGroup.children]) {
@@ -118,8 +129,18 @@ export function createRenderer3D(container, model) {
   const byKind = {};   // boxMeshes: the cube frame, floor ticks and level planes
   for (const l of model.lines) (byKind[l.kind] ||= []).push(l);
   KIND_ORDER.forEach((kind, order) => {
-    const group = byKind[kind];
-    if (!group) return;
+    const all = byKind[kind];
+    if (!all) return;
+
+    const batches = new Map();
+
+    for (const line of all) {
+      const key = [...new Set(line.owners || [])].sort().join(',');
+      if (!batches.has(key)) batches.set(key, []);
+      batches.get(key).push(line);
+    }
+
+    for (const [ownerKey, group] of batches) {
     const pos = [], tt = [];
     for (const l of group) {
       for (let i = 0; i < l.pts.length - 1; i++) {
@@ -140,7 +161,9 @@ export function createRenderer3D(container, model) {
     mesh.renderOrder = order;
     mesh.frustumCulled = false;
     if (['grid', 'frame', 'layer'].includes(kind)) boxMeshes.push(mesh);
+    mesh.userData.owners = ownerKey ? ownerKey.split(',') : [];
     geometryGroup.add(mesh);
+    }
   });
 
   // --- words and specks ---
@@ -160,10 +183,18 @@ export function createRenderer3D(container, model) {
     const p = new THREE.Points(g, m);
     p.renderOrder = order;
     p.frustumCulled = false;
+    p.userData.owners = items.length ? [items[0].spk] : [];
     geometryGroup.add(p);
   }
-  makePoints(model.micro, { vs: DOT_VS, fs: DOT_FS, minPx: 1.3, alpha: 0.6, order: 40 });
-  makePoints(model.tokens, { vs: DOT_VS, fs: DOT_FS, minPx: 3.6, alpha: 1, order: 41, ring: true });
+  for (const spk of model.meta.speakers) {
+    makePoints(model.micro.filter(t => t.spk === spk),
+      { vs: DOT_VS, fs: DOT_FS, minPx: 1.3, alpha: 0.6, order: 40 });
+
+    makePoints(model.tokens.filter(t => t.spk === spk),
+      { vs: DOT_VS, fs: DOT_FS, minPx: 3.6, alpha: 1, order: 41, ring: true });
+  }
+
+  updateSpeakerMeshes();
 
   }
 
@@ -230,7 +261,7 @@ export function createRenderer3D(container, model) {
     const mx = clientX - r.left, my = clientY - r.top;
     let best = null, bd = 14 * 14;
     for (const t of model.tokens) {
-      if (t.t0 > shared.uTime.value || t.filler) continue;
+      if (!visibleSpeakers.has(t.spk) || t.t0 > shared.uTime.value || t.filler) continue;
       v.set(...t.pos).project(camera);
       if (v.z > 1) continue;
       const sx = (v.x * 0.5 + 0.5) * r.width, sy = (-v.y * 0.5 + 0.5) * r.height;
@@ -277,6 +308,12 @@ export function createRenderer3D(container, model) {
       if (vis && !running) { running = true; resize(); frame(); }
       if (!vis) { running = false; cancelAnimationFrame(raf); }
     },
+    setSpeakers(speakers) {
+      visibleSpeakers = new Set(speakers);
+      markPt.visible = false;
+      updateSpeakerMeshes();
+    },
+
     setFrame(on) {
       frameOn = on;
       boxMeshes.forEach((m) => { m.visible = on; });

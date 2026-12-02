@@ -8,6 +8,7 @@ export function createRenderer2D(canvas, model) {
   const ctx = canvas.getContext('2d');
   let theme = 'paper', mode = 'side', T = 0, cssW = 1, cssH = 1, dirty = true, visible = false;
   let hoverCb = () => {};
+  let visibleSpeakers = new Set(['A', 'B']);
   const { W, H } = DIM;
 
   const project = {
@@ -54,7 +55,10 @@ export function createRenderer2D(canvas, model) {
     }
 
     const byKind = {};
-    for (const l of model.lines) (byKind[l.kind] ||= []).push(l);
+    for (const l of model.lines) {
+      if (!(l.owners || []).every(s => visibleSpeakers.has(s))) continue;
+      (byKind[l.kind] ||= []).push(l);
+    }
 
     for (const kind of KIND_ORDER) {
       const group = byKind[kind];
@@ -95,7 +99,7 @@ export function createRenderer2D(canvas, model) {
 
     // tiny specks (about one per syllable), coloured by height
     for (const m of model.micro) {
-      if (m.t > T) continue;
+      if (!visibleSpeakers.has(m.spk) || m.t > T) continue;
       const [x, y] = toScreen(m.pos);
       target.fillStyle = rgba(ramp(pal, m.pos[1] / LP_Y), 0.6);
       target.beginPath(); target.arc(x, y, 0.9, 0, Math.PI * 2); target.fill();
@@ -104,7 +108,7 @@ export function createRenderer2D(canvas, model) {
     // words: filled dot = Chinese, ring = English; colour = language position
     target.lineWidth = 1.3;
     for (const t of model.tokens) {
-      if (t.t0 > T) continue;
+      if (!visibleSpeakers.has(t.spk) || t.t0 > T) continue;
       const [x, y] = toScreen(t.pos);
       const c = ramp(pal, t.lp);
       const rad = t.filler ? 1.7 : 3;
@@ -148,7 +152,7 @@ export function createRenderer2D(canvas, model) {
     const mx = clientX - rc.left, my = clientY - rc.top;
     let best = null, bd = 14 * 14;
     for (const t of model.tokens) {
-      if (t.t0 > T || t.filler) continue;
+      if (!visibleSpeakers.has(t.spk) || t.t0 > T || t.filler) continue;
       const [sx, sy] = toScreen(t.pos);
       const d = (sx - mx) ** 2 + (sy - my) ** 2;
       if (d < bd) { bd = d; best = { token: t, x: sx + rc.left, y: sy + rc.top }; }
@@ -173,6 +177,10 @@ export function createRenderer2D(canvas, model) {
         redraw();
         frameId = requestAnimationFrame(render);
       }
+    },
+    setSpeakers(speakers) {
+      visibleSpeakers = new Set(speakers);
+      dirty = true;
     },
     setTime(t) { T = t; dirty = true; },
     setTheme(n) { theme = PALETTES[n] ? n : 'paper'; dirty = true; },

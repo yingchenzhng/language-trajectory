@@ -11,6 +11,86 @@ import { extendEmbedding } from './live-embedding.js';
 import { LANGS } from './lang.js';
 const pairOf = (it) => (LANGS[it.secondaryLanguage || it.lang2] || LANGS.zh).name + ' – English';
 
+function speakerDetails(it, saved) {
+  const list = it.speakers || [];
+
+  return ['A', 'B'].map((letter, i) => {
+    const person = list[i] || {};
+    const info = saved?.speakerInfo?.[letter] || {};
+
+    const gender = info.gender || person.g || '';
+    const age = info.age || person.age || '';
+    const region = info.region || person.region || '';
+
+    const summary = [
+      [gender, age].filter(Boolean).join(' '),
+      region
+    ].filter(Boolean).join(', ') || 'No information';
+
+    const fields = [
+      ['Name', info.name || person.name],
+      ['Gender', gender === 'M' ? 'Male' : gender === 'F' ? 'Female' : gender],
+      ['Age', age],
+      ['Region', region]
+    ];
+
+    return `<details class="sp-person">
+      <summary>${letter}: ${esc(summary)}</summary>
+      <div class="sp-person-info">
+        ${fields.filter(([, value]) => value).map(([label, value]) =>
+          `<div><span>${esc(label)}</span><span>${esc(String(value))}</span></div>`
+        ).join('') || '<p>No speaker metadata available.</p>'}
+      </div>
+    </details>`;
+  }).join('');
+}
+
+const SPEAKER_COLOURS = {
+  'Male / Male': '#5b88ab',
+  'Female / Female': '#c88fa6',
+  'Mixed gender': '#7b9b7a',
+  'Under 25': '#5b88ab',
+  '25–34': '#7b9b7a',
+  '35–44': '#c8a548',
+  '45 and above': '#b0524c',
+  '0–4 years': '#7b9b7a',
+  '5–9 years': '#c8a548',
+  '10+ years': '#b0524c',
+  'Unknown': '#a9a9a9'
+};
+
+function speakerCategory(it, mode) {
+  const people = it.speakers || [];
+
+  if (people.length < 2) return 'Unknown';
+
+  const genders = people.slice(0, 2).map(p =>
+    String(p?.g || p?.gender || '').toLowerCase()[0]
+  );
+
+  const ages = people.slice(0, 2).map(p => Number(p?.age));
+
+  if (mode === 's:gender') {
+    if (genders.some(g => !['m', 'f'].includes(g))) return 'Unknown';
+    if (genders.every(g => g === 'm')) return 'Male / Male';
+    if (genders.every(g => g === 'f')) return 'Female / Female';
+    return 'Mixed gender';
+  }
+
+  if (ages.some(a => !Number.isFinite(a) || a <= 0)) return 'Unknown';
+
+  if (mode === 's:age') {
+    const mean = (ages[0] + ages[1]) / 2;
+    return mean < 25 ? 'Under 25' :
+           mean < 35 ? '25–34' :
+           mean < 45 ? '35–44' : '45 and above';
+  }
+
+  const gap = Math.abs(ages[0] - ages[1]);
+  return gap < 5 ? '0–4 years' :
+         gap < 10 ? '5–9 years' : '10+ years';
+}
+
 const TOPICS = ['personal topics', 'entertainment', 'education', 'job', 'technology', 'sports'];
 // soft, slightly dusty hues: one per cluster / topic
 const NODE = { paper: ['#b0524c', '#5b88ab', '#c8a548', '#7b9b7a', '#8a6c9e', '#c88fa6'], ink: ['#d9776f', '#7fb0d4', '#e0c066', '#9dc09b', '#b394c8', '#e3adc2'] };
@@ -81,6 +161,11 @@ export async function show(root) {
           <select id="sp-colour" class="sel">
             <option value="cluster">Cluster</option>
             <option value="topic">Topic</option>
+            <optgroup label="Speakers">
+              <option value="s:gender">Gender composition</option>
+              <option value="s:age">Mean speaker age</option>
+              <option value="s:gap">Age difference</option>
+            </optgroup>
             ${['use', 'switch', 'talk', 'rhythm'].map((g) => `<optgroup label="${esc(data.groups[g])}">${F.filter((f) => f.group === g).map((f) => `<option value="f:${f.key}">${esc(f.label)}</option>`).join('')}</optgroup>`).join('')}
           </select>
           <div id="sp-legend" class="sp-legend"></div>
@@ -118,6 +203,12 @@ export async function show(root) {
     const nc = NODE[pal === PALETTES.ink ? 'ink' : 'paper'];
     if (colourBy === 'cluster') return hexToRgb(cHex(it.cluster, nc));
     if (colourBy === 'topic') return it.own ? hexToRgb(pal === PALETTES.ink ? '#5fd1c4' : '#1f9e8e') : hexToRgb(nc[Math.max(0, TOPICS.indexOf(it.topic))]);
+    if (colourBy.startsWith('s:')) {
+      return hexToRgb(
+        SPEAKER_COLOURS[speakerCategory(it, colourBy)]
+        || SPEAKER_COLOURS.Unknown
+      );
+    }
     const k = fIdx[colourBy.slice(2)];
     if (it.valid && !it.valid[k]) {
       return hexToRgb(GREY[pal === PALETTES.ink ? 'ink' : 'paper']);
@@ -130,6 +221,20 @@ export async function show(root) {
       el.innerHTML = data.clusters.map((c) => `<div class="lgrow"><i style="background:${P[c.id % 6]}"></i><span><b>Cluster ${c.id + 1}</b> · ${c.size} conversation${c.size === 1 ? '' : 's'}<br>${esc(clusterText(c))}</span></div>`).join('') + (data.unclustered ? `<div class="lgrow"><i style="background:${GREY.paper}"></i><span><b>Unclustered</b> · ${data.unclustered} conversations<br>not close enough to any dense region</span></div>` : '');
     } else if (colourBy === 'topic') {
       el.innerHTML = TOPICS.map((t, k) => `<span class="lg"><i style="background:${P[k]}"></i>${esc(t.replace(' topics', ''))}</span>`).join('') + (own.length ? '<span class="lg"><i style="background:#1f9e8e"></i>your recordings</span>' : '');
+    } else if (colourBy.startsWith('s:')) {
+      const counts = new Map();
+
+      items.forEach(it => {
+        const category = speakerCategory(it, colourBy);
+        counts.set(category, (counts.get(category) || 0) + 1);
+      });
+
+      el.innerHTML = [...counts.entries()].map(([label, count]) =>
+        `<div class="lgrow">
+          <i style="background:${SPEAKER_COLOURS[label]}"></i>
+          <span>${esc(label)} · ${count}</span>
+        </div>`
+      ).join('');
     } else {
       const grad = (pal) => `linear-gradient(90deg, ${[-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].map((v) => rgba(ramp(pal, v), 1)).join(',')})`;
       el.innerHTML = `<div class="cbar" style="--gp:${grad(PALETTES.paper)};--gi:${grad(PALETTES.ink)}"><span class="cb-t">${esc(F[fIdx[colourBy.slice(2)]].label)}</span><i class="cb-bar"></i><span class="cb-e"><span>lower</span><span>vs. other conversations</span><span>higher</span></span></div>`;
@@ -327,11 +432,13 @@ export async function show(root) {
     if (!it) { el.innerHTML = '<h3>Selected</h3><p class="hint">Click a point to see what it is close to and what sets it apart.</p>'; return; }
     const dev = it.z.map((z, k) => ({ k, z }))
       .filter(v => !it.valid || it.valid[v.k]).sort((a, b) => Math.abs(b.z) - Math.abs(a.z)).slice(0, 5);
-    const sp = esc(speakerLine(it.speakers));
+    const sp = speakerDetails(it, savedById.get(it.id));
     el.innerHTML = `
       <h3>Selected</h3>
       <h4 class="sp-name">${esc(it.title)}</h4>
-      <p class="hint">${esc(pairOf(it))}<br>${esc(it.topic)} · ${Math.round(it.duration / 60)} min · ${it.words.toLocaleString()} words<br>${sp ? sp + '<br>' : ''}${it.live ? 'Projected recording' : it.cluster < 0 ? 'Unclustered' : 'Cluster ' + (it.cluster + 1)}</p>
+      <p class="hint">${esc(pairOf(it))}<br>${esc(it.topic)} · ${Math.round(it.duration / 60)} min · ${it.words.toLocaleString()} words<br>${it.live ? 'Projected recording' : it.cluster < 0 ? 'Unclustered' : 'Cluster ' + (it.cluster + 1)}</p>
+      <div class="sp-people">${sp}</div>
+
       ${it.live ? `<p class="hint">
         Approximate placement using corpus neighbours.
         ${it.singleSpeaker ? 'Speaker-dependent measures excluded.' : ''}
