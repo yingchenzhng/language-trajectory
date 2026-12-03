@@ -262,7 +262,11 @@ def transcribe():
             return empty_result(duration)
 
         print("[DEBUG] Waiting for model lock", flush=True)
-        with model_lock:
+        if not model_lock.acquire(timeout=10):
+            print("[ERROR] Model lock timeout", flush=True)
+            return jsonify({"error": "Recognition backend busy"}), 503
+
+        try:
             print("[DEBUG] Model lock acquired", flush=True)
 
             print("[DEBUG] Starting VAD", flush=True)
@@ -431,6 +435,9 @@ def transcribe():
                             confidence, 4
                         )
                     })
+
+        finally:
+            model_lock.release()
 
         if not words:
 
