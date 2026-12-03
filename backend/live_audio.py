@@ -261,13 +261,17 @@ def transcribe():
 
             return empty_result(duration)
 
+        print("[DEBUG] Waiting for model lock", flush=True)
         with model_lock:
+            print("[DEBUG] Model lock acquired", flush=True)
 
+            print("[DEBUG] Starting VAD", flush=True)
             speech_regions = get_speech_timestamps(
                 audio,
                 vad_options=VAD_OPTIONS
             )
 
+            print("[DEBUG] VAD completed", flush=True)
             speech_duration = sum(
                 region["end"] - region["start"]
                 for region in speech_regions
@@ -277,6 +281,7 @@ def transcribe():
 
                 return empty_result(duration)
 
+            print("[DEBUG] Starting Whisper", flush=True)
             segments, info = model.transcribe(
                 audio,
                 task="transcribe",
@@ -303,7 +308,9 @@ def transcribe():
             previous_key = None
             repeat_count = 0
 
+            print("[DEBUG] Iterating Whisper segments", flush=True)
             for segment in segments:
+                print("[DEBUG] Segment received", flush=True)
 
 
                 if (
@@ -348,6 +355,7 @@ def transcribe():
 
                         continue
 
+                    print("[DEBUG] Classifying language", flush=True)
                     classification = classify_language(text, secondary, context=context)
                     language = classification["language"]
 
