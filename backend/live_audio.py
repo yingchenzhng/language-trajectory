@@ -303,6 +303,8 @@ def transcribe():
                 )
             )
 
+            print("[DEBUG] model.transcribe returned", flush=True)
+
             words = []
 
             previous_key = None
