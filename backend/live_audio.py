@@ -270,10 +270,19 @@ def transcribe():
             print("[DEBUG] Model lock acquired", flush=True)
 
             print("[DEBUG] Starting VAD", flush=True)
-            speech_regions = get_speech_timestamps(
-                audio,
-                vad_options=VAD_OPTIONS
-            )
+            cloud_no_vad = os.environ.get("CLOUD_NO_VAD", "0") == "1"
+
+            if cloud_no_vad:
+                print("[DEBUG] Cloud VAD bypass enabled", flush=True)
+                speech_regions = [{
+                    "start": 0,
+                    "end": len(audio)
+                }]
+            else:
+                speech_regions = get_speech_timestamps(
+                    audio,
+                    vad_options=VAD_OPTIONS
+                )
 
             print("[DEBUG] VAD completed", flush=True)
             speech_duration = sum(
@@ -293,7 +302,7 @@ def transcribe():
                 multilingual=True,
                 beam_size=1,
                 word_timestamps=True,
-                vad_filter=True,
+                vad_filter=not cloud_no_vad,
                 vad_parameters=VAD_OPTIONS,
                 condition_on_previous_text=False,
                 temperature=0.0,
