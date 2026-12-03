@@ -10,6 +10,9 @@ import re
 import threading
 import unicodedata
 import math
+import time
+import faulthandler
+import sys
 from language_classifier import classify_language
 
 app = Flask(__name__)
@@ -295,6 +298,10 @@ def transcribe():
                 return empty_result(duration)
 
             print("[DEBUG] Starting Whisper", flush=True)
+            whisper_start = time.perf_counter()
+            faulthandler.dump_traceback_later(
+                20, repeat=False, file=sys.stderr
+            )
             segments, info = model.transcribe(
                 audio,
                 task="transcribe",
@@ -316,7 +323,22 @@ def transcribe():
                 )
             )
 
-            print("[DEBUG] model.transcribe returned", flush=True)
+            print(
+                f"[DEBUG] Whisper initial call: "
+                f"{time.perf_counter() - whisper_start:.2f}s",
+                flush=True
+            )
+
+            print("[DEBUG] Decoding segments", flush=True)
+            segments = list(segments)
+
+            faulthandler.cancel_dump_traceback_later()
+            print(
+                f"[DEBUG] Whisper fully completed in "
+                f"{time.perf_counter() - whisper_start:.2f}s; "
+                f"{len(segments)} segments",
+                flush=True
+            )
 
             words = []
 
@@ -446,6 +468,7 @@ def transcribe():
                     })
 
         finally:
+            faulthandler.cancel_dump_traceback_later()
             model_lock.release()
 
         if not words:
