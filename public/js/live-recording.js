@@ -1,5 +1,7 @@
 
-const API = 'http://127.0.0.1:5002';
+const API = ['localhost', '127.0.0.1'].includes(window.location.hostname)
+  ? 'http://127.0.0.1:5002'
+  : 'https://language-trajectory.onrender.com';
 const SAMPLE_RATE = 16000;
 const CHUNK_SECONDS = 5;
 
