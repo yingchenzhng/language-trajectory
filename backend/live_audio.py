@@ -1,3 +1,4 @@
+import os
 
 from flask import Flask, request, jsonify
 from flask_cors import CORS
@@ -43,7 +44,7 @@ model = WhisperModel(
     "small",
     device="cpu",
     compute_type="int8",
-    cpu_threads=6,
+    cpu_threads=int(os.environ.get("CPU_THREADS", "6")),
     num_workers=1
 )
 
@@ -189,7 +190,7 @@ def health():
         "model": "small",
         "sample_rate": SAMPLE_RATE,
         "languages": ["en", "zh", "ja", "ko", "es", "ar"],
-        "cpu_threads": 6,
+        "cpu_threads": int(os.environ.get("CPU_THREADS", "6")),
         "recommended_chunk_seconds": 5,
         "recognition_mode": "multilingual_pair_filtered"
     })
@@ -476,8 +477,8 @@ def transcribe():
 if __name__ == "__main__":
 
     app.run(
-        host="127.0.0.1",
-        port=5002,
+        host=os.environ.get("HOST", "127.0.0.1"),
+        port=int(os.environ.get("PORT", "5002")),
         debug=False,
         threaded=True
     )
