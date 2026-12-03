@@ -41,7 +41,7 @@ VAD_OPTIONS = VadOptions(
 print("Loading bilingual recognition model...")
 
 model = WhisperModel(
-    "small",
+    os.environ.get("WHISPER_MODEL", "small"),
     device="cpu",
     compute_type="int8",
     cpu_threads=int(os.environ.get("CPU_THREADS", "6")),
@@ -187,7 +187,7 @@ def health():
 
     return jsonify({
         "status": "ready",
-        "model": "small",
+        "model": os.environ.get("WHISPER_MODEL", "small"),
         "sample_rate": SAMPLE_RATE,
         "languages": ["en", "zh", "ja", "ko", "es", "ar"],
         "cpu_threads": int(os.environ.get("CPU_THREADS", "6")),
